@@ -1,22 +1,16 @@
-use std::io::{Error, Read};
+pub mod errors;
+pub mod types;
 
-#[derive(Debug)]
-pub enum PacketError {
-    InvalidHeader(Error),
-    InvalidPayload(Error),
-    InvalidType,
-}
+use tokio::io::AsyncReadExt;
 
-#[derive(Debug, Clone, Copy)]
-pub enum ClientPacketType {
-    Connect,
-}
+use crate::network::packet::{
+    errors::PacketError,
+    types::{ClientPacketType, ServerPacketType},
+};
 
-#[derive(Debug, Clone, Copy)]
-pub enum ServerPacketType {
-    Accepted,
-    Rejected,
-}
+type Version = u16;
+
+pub const CURRENT_VERSION: Version = 0;
 
 impl TryFrom<u8> for ClientPacketType {
     type Error = PacketError;
@@ -54,7 +48,7 @@ impl TryFrom<u8> for ServerPacketType {
 
 #[derive(Debug)]
 pub struct PacketHeader<T> {
-    pub version: u16,
+    pub version: Version,
     pub len: u8,
     pub kind: T,
 }
@@ -81,26 +75,33 @@ where
         buf
     }
 
-    pub fn from_reader(reader: &mut impl Read) -> Result<Self, PacketError> {
-        let mut buf = vec![0; 4];
+    pub async fn from_reader(
+        reader: &mut (impl AsyncReadExt + Unpin),
+    ) -> Result<Self, PacketError> {
+        let mut header = vec![0; 4];
         reader
-            .read_exact(&mut buf)
+            .read_exact(&mut header)
+            .await
             .map_err(PacketError::InvalidHeader)?;
 
-        let payload_length = buf[2];
-        let mut payload = vec![0u8; payload_length as usize];
+        let version = u16::from_be_bytes([header[0], header[1]]);
+
+        if version != CURRENT_VERSION {}
+
+        let length = header[2];
+        let kind = header[3].try_into()?;
+        let mut payload = vec![0u8; length as usize];
 
         reader
             .read_exact(&mut payload)
+            .await
             .map_err(PacketError::InvalidPayload)?;
-
-        let kind = buf[3].try_into()?;
 
         Ok(Packet {
             header: {
                 PacketHeader {
-                    version: u16::from_be_bytes([buf[0], buf[1]]),
-                    len: buf[2],
+                    version: version,
+                    len: length,
                     kind: kind,
                 }
             },

@@ -1,5 +1,3 @@
-use shared::network::packet::{Packet, PacketHeader};
-
 #[test]
 fn create_packet() {
     let payload = String::from("Hello there");
@@ -8,7 +6,7 @@ fn create_packet() {
         header: PacketHeader {
             version: 0,
             len: payload.len() as u8,
-            kind: PacketType::Connect,
+            kind: ClientPacketType::Connect,
         },
         payload: payload.into_bytes(),
     };

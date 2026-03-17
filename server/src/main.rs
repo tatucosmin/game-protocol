@@ -1,38 +1,50 @@
-use std::{io::Write, net::TcpListener};
-
-use shared::network::packet::{
-    ClientPacketType, Packet, PacketError, PacketHeader, ServerPacketType,
-};
+use tokio::{io::AsyncWriteExt, net::TcpListener};
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let listener = TcpListener::bind("127.0.0.1:1337").unwrap();
+    let listener = TcpListener::bind("127.0.0.1:1337").await.unwrap();
 
-    for stream in listener.incoming() {
-        handle_client(&mut stream?);
+    loop {
+        match listener.accept().await {
+            Ok((mut stream, _)) => {
+                tokio::spawn(async move { handle_client(&mut stream).await });
+            }
+            Err(_) => {
+                break;
+            }
+        }
     }
 
     Ok(())
 }
 
-fn handle_client(stream: &mut std::net::TcpStream) {
-    let packet: Result<Packet<ClientPacketType>, PacketError> = Packet::from_reader(stream);
+async fn handle_client(stream: &mut tokio::net::TcpStream) {
+    let mut counter = 0;
+    loop {
+        counter += 1;
+        println!("{counter}");
+        let packet: Result<Packet<ClientPacketType>, PacketError> =
+            Packet::from_reader(stream).await;
 
-    match packet {
-        Ok(p) => {
-            let response = Packet {
-                header: PacketHeader {
-                    version: 0,
-                    len: 0,
-                    kind: ServerPacketType::Accepted,
-                },
-                payload: vec![],
-            };
+        match packet {
+            Ok(p) => {
+                let response = Packet {
+                    header: PacketHeader {
+                        version: 0,
+                        len: 0,
+                        kind: ServerPacketType::Accepted,
+                    },
+                    payload: vec![],
+                };
 
-            stream.write_all(&response.to_bytes())).await?;
+                let _ = stream.write_all(&response.to_bytes()).await;
 
-            println!("{:?}\nsending: {:?}", p, response.to_bytes())
+                println!("{:?}\nsending: {:?}", p, response.to_bytes())
+            }
+            Err(e) => {
+                eprintln!("{:?}", e);
+                break;
+            }
         }
-        Err(e) => eprintln!("{:?}", e),
     }
 }

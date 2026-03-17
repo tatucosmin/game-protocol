@@ -1,11 +1,13 @@
-use std::{io::Write, net::TcpStream};
-
 use shared::network::packet::{
-    ClientPacketType, Packet, PacketError, PacketHeader, ServerPacketType,
+    Packet, PacketHeader,
+    errors::PacketError,
+    types::{ClientPacketType, ServerPacketType},
 };
+use tokio::{io::AsyncWriteExt, net::TcpStream};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut stream = TcpStream::connect("127.0.0.1:1337")?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut stream = TcpStream::connect("127.0.0.1:1337").await?;
 
     let packet = Packet {
         header: PacketHeader {
@@ -16,13 +18,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         payload: vec![],
     };
 
-    for _ in 0..100 {
-        stream.write_all(&packet.to_bytes())?;
+    loop {
+        stream.write_all(&packet.to_bytes()).await?;
+        let res: Result<Packet<ServerPacketType>, PacketError> =
+            Packet::from_reader(&mut stream).await;
+        println!("Received response: {:?}", res);
     }
-    println!("Sent 100 packets: {:?}", packet);
-
-    let res: Result<Packet<ServerPacketType>, PacketError> = Packet::from_reader(&mut stream);
-    println!("Received response: {:?}", res);
-
-    Ok(())
 }
