@@ -19,10 +19,7 @@ async fn main() -> std::io::Result<()> {
 }
 
 async fn handle_client(stream: &mut tokio::net::TcpStream) {
-    let mut counter = 0;
     loop {
-        counter += 1;
-        println!("{counter}");
         let packet: Result<Packet<ClientPacketType>, PacketError> =
             Packet::from_reader(stream).await;
 
